@@ -197,6 +197,8 @@ body{background:#0d1117;color:#cbd5e1}.shipping-bar{position:sticky;top:0;z-inde
 }
 
 /* Acessibilidade: melhorar contraste dos botões */
-.button {
+.button,
+.hero-purchase .button,
+.mobile-sticky .button {
   color: #17120d;
 }
