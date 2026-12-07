@@ -204,5 +204,5 @@ body{background:#0d1117;color:#cbd5e1}.shipping-bar{position:sticky;top:0;z-inde
 }
 
 
-/* Section 02 / Acabamento: preserve the portrait framing of the silicone-edge detail. */
-.story-enlarge img.story-image--edge{aspect-ratio:4/5;object-fit:contain;object-position:center}
+/* Section 02 / Acabamento: use the same 3:2 media frame as the other story images. */
+.story-enlarge img.story-image--edge{aspect-ratio:3/2;object-fit:contain;object-position:center}
