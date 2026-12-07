@@ -1,0 +1,10 @@
+{
+  "name": "flextech-preview",
+  "compatibility_date": "2026-12-07",
+  "assets": {
+    "directory": "./_site"
+  },
+  "observability": {
+    "enabled": true
+  }
+}
