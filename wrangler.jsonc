@@ -8,5 +8,6 @@
     "enabled": true
   },
   "preview_urls": true,
-  "previews": {}
+  "previews": {},
+  "workers_dev": false
 }
