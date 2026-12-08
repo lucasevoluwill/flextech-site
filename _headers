@@ -1,0 +1,29 @@
+# Browser cache policy for Cloudflare Workers Static Assets.
+# Keep HTML on the Worker default: public, max-age=0, must-revalidate.
+#
+# Files under /assets/v6/ are release-versioned. Do not overwrite a file
+# in this directory after deployment; publish changed media under /assets/v7/
+# (or a later version) so immutable browser caches cannot serve stale content.
+/assets/v6/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# CSS and JavaScript filenames are not content-hashed, so use a short TTL.
+/css/*
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/js/*
+  Cache-Control: public, max-age=3600, must-revalidate
+
+# Shared images and icons outside the versioned media directory may be updated
+# in place, so use a modest one-day cache lifetime.
+/assets/Logo/*
+  Cache-Control: public, max-age=86400, must-revalidate
+
+/assets/Produto/*
+  Cache-Control: public, max-age=86400, must-revalidate
+
+/favicon.ico
+  Cache-Control: public, max-age=86400, must-revalidate
+
+/favicon.svg
+  Cache-Control: public, max-age=86400, must-revalidate
