@@ -100,24 +100,15 @@ document.addEventListener("DOMContentLoaded", () => {
         sizeOptions[0]?.querySelector("input")?.focus();
         return;
       }
-      // Only an actual outbound checkout activation counts. Internal CTAs do not.
-      track("InitiateCheckout", {
-        content_name: product.name,
-        content_category: "Joelheira",
-        content_ids: [selectedSize.id],
-        value: product.price,
-        currency: product.currency
-      });
-
-      // A normal click would otherwise navigate away immediately, which can cancel
-      // the outbound Pixel request on slow mobile connections. Keep modified and
-      // middle clicks native, but give a standard checkout click a brief send window.
+      // Kaiross fires the standard InitiateCheckout event when its checkout page opens.
+      // Do not send it again from the landing page, or one checkout journey is counted twice.
+      // The selected size still determines the destination checkout link.
       const isStandardClick = event.type === "click" && !event.metaKey && !event.ctrlKey &&
         !event.shiftKey && !event.altKey;
       if (isStandardClick && !checkoutRedirecting) {
         event.preventDefault();
         checkoutRedirecting = true;
-        window.setTimeout(() => { window.location.assign(link.href); }, 180);
+        window.location.assign(link.href);
       }
     };
     link.addEventListener("click", checkout);
