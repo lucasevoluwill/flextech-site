@@ -4,65 +4,93 @@
 (function (global) {
   const POLICY_VERSION = "2026-12-22.1";
   const STORAGE_KEY = "flextech-consent";
+// Uma revogação pode ocorrer sem que se consiga gravar qualquer sinal.
+  // Somente a recusa é recuperável. Uma leitura nunca concede permissão.
   function createConsentManager(env) {
     const storage = env.storage;
     const clearMarketingCookies = env.clearMarketingCookies || (() => {});
     const onChange = env.onChange || (() => {});
-    let choice = readChoice().choice;
-    let localOnly = false;
-    function readChoice() {
+    const onFailure = env.onFailure || (() => {});
+    const broadcast = env.broadcast || (() => {});
+    let pendingRefusal = false;
+    let choice = read().refusal;
+
+    function read() {
       try {
         const raw = storage.getItem(STORAGE_KEY);
-        const parsed = raw ? JSON.parse(raw) : null;
-        const valid = parsed && parsed.version === POLICY_VERSION &&
-          typeof parsed.marketing === "boolean";
-        return { readable: true, choice: valid ? parsed : null };
-      } catch (_) { return { readable: false, choice: null }; }
+        if (raw === null) return { empty: true, refusal: null };
+        const parsed = JSON.parse(raw);
+        const valid = parsed?.version === POLICY_VERSION && parsed.marketing === false;
+        return { empty: false, refusal: valid ? parsed : null };
+      } catch (_) {
+        return { empty: false, refusal: null };
+      }
     }
-
-    function persist(marketing) {
-      choice = { version: POLICY_VERSION, marketing, updatedAt: new Date().toISOString() };
+    function removeAndVerify() {
+      try {
+        storage.removeItem(STORAGE_KEY);
+        return read().empty;
+      } catch (_) { return false; }
+    }
+    function saveRefusal() {
       try {
         storage.setItem(STORAGE_KEY, JSON.stringify(choice));
-        localOnly = false;
-      } catch (_) { localOnly = true; }
+        if (read().refusal) return true;
+      } catch (_) {}
+      // Também cobre escrita ignorada e cota esgotada.
+      removeAndVerify();
+      return false;
     }
-
-    const allowed = () => Boolean(choice && choice.marketing === true);
+    function fresh(marketing) {
+      return { version: POLICY_VERSION, marketing, updatedAt: new Date().toISOString() };
+    }
+    const allowed = () => choice?.marketing === true;
     function clearLegacyCookies() {
       try { clearMarketingCookies(); } catch (_) {}
     }
-
     function notify() {
       onChange({ marketing: allowed(), version: POLICY_VERSION });
     }
-    function applyChoice(marketing) {
-      persist(marketing);
-      if (!marketing) clearLegacyCookies();
+    function refuse() {
+      choice = fresh(false);
+      pendingRefusal = !saveRefusal();
+      clearLegacyCookies();
       notify();
+      broadcast();
+      if (pendingRefusal) onFailure(false);
       return choice;
     }
-    function sync(external = false) {
-      const result = readChoice();
-      // Preferencia em memoria valida durante esta pagina se storage negado.
-      // Nunca substituir recusa nao persistida por um aceite antigo.
-      if (localOnly && (!external || !result.readable || result.choice?.marketing === true)) return;
-      localOnly = false;
+    function accept() {
+      // Exige ação nesta página e acesso confirmado. Não grava marketing=true.
+      const ready = removeAndVerify();
+      if (ready) {
+        pendingRefusal = false;
+        choice = fresh(true);
+      } else {
+        if (allowed()) choice = null;
+        clearLegacyCookies();
+      }
+      notify();
+      if (!ready) onFailure(true);
+      return choice;
+    }
+    function sync(invalidate = false) {
       const prior = allowed();
       const needed = choice === null;
-      choice = result.choice;
-      if (!allowed() && prior) clearLegacyCookies();
-      if (prior !== allowed() || needed !== (choice === null)) notify();
+      if (pendingRefusal) {
+        pendingRefusal = !saveRefusal();
+      } else {
+        const state = read();
+        if (invalidate || !prior || !state.empty) choice = state.refusal;
+      }
+      if (prior && !allowed()) clearLegacyCookies();
+      if (invalidate || prior !== allowed() || needed !== (choice === null)) notify();
     }
-
     return Object.freeze({
       getChoice: () => choice,
       hasMarketingConsent: allowed,
       needsChoice: () => choice === null,
-      accept: () => applyChoice(true),
-      refuse: () => applyChoice(false),
-      revoke: () => applyChoice(false),
-      sync,
+      accept, refuse, revoke: refuse, sync,
       policyVersion: POLICY_VERSION
     });
   }
@@ -101,13 +129,35 @@
     }
   }
 
+  // Compartilha apenas bloqueios, inclusive quando o localStorage falha.
+  let channel;
+  function listen() {
+    if (channel) return;
+    try {
+      channel = new BroadcastChannel("flextech-consent-refusal");
+      channel.onmessage = (event) => {
+        if (event.data === "refuse") manager.sync(true);
+      };
+    } catch (_) { channel = null; }
+  }
   const manager = createConsentManager({
     storage: {
       getItem: (key) => window.localStorage.getItem(key),
-      setItem: (key, value) => window.localStorage.setItem(key, value)
+      setItem: (key, value) => window.localStorage.setItem(key, value),
+      removeItem: (key) => window.localStorage.removeItem(key)
     },
     clearMarketingCookies,
+    broadcast() {
+      try { channel?.postMessage("refuse"); } catch (_) {}
+    },
+    onFailure(accepting) {
+      window.alert(accepting
+        ? "Não foi possível confirmar o acesso ao armazenamento. Os links continuam sem dados de campanha."
+        : "Os dados de campanha foram bloqueados. Não foi possível salvar a recusa. Um novo aceite será necessário para permitir o envio.");
+    },
     onChange(detail) {
+      const toggle = document.getElementById("mkt");
+      if (toggle && !detail.marketing) toggle.checked = false;
       document.dispatchEvent(new window.CustomEvent("flextech:consent", { detail }));
       syncBanner();
     }
@@ -163,6 +213,19 @@
   window.addEventListener("storage", (event) => {
     if (event.key === STORAGE_KEY || event.key === null) manager.sync(true);
   });
-  window.addEventListener("pageshow", () => manager.sync());
+  listen();
+  window.addEventListener("pagehide", () => {
+    channel?.close();
+    channel = null;
+    if (manager.hasMarketingConsent()) manager.sync(true);
+  });
+  window.addEventListener("pageshow", (event) => {
+    listen();
+    manager.sync(event.persisted);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!channel && document.hidden && manager.hasMarketingConsent()) manager.sync(true);
+    if (!document.hidden) manager.sync();
+  });
   syncBanner();
 })(typeof window !== "undefined" ? window : globalThis);
