@@ -2,10 +2,10 @@
 
 // Source of truth for the guide, selector, FAQ and checkout destinations.
 window.FLEXTECH_PRODUCT = Object.freeze({
-  name: "Joelheira Flextech 3D com Fibra de Cobre (1 Unidade)",
+  name: "Joelheira Flextech 3D com Fios de Cobre (1 Unidade)",
   price: 147.90,
   currency: "BRL",
-  installments: null,
+  installments: Object.freeze({ count: 12, amount: 15.24, total: 182.88 }),
   quantity: 1,
   // Identificadores de conteudo enviados pela PAGINA no ViewContent.
   // Divergencia conhecida (Missao 02): a Kaiross foi observada enviando
@@ -15,11 +15,11 @@ window.FLEXTECH_PRODUCT = Object.freeze({
   // trocar SOMENTE estes valores (configuracao centralizada).
   contentIds: Object.freeze(["P", "M", "G", "XG"]),
   sizingWarning:
-    "Confira a equivalência com o código da etiqueta antes de escolher.",
+    "Dica de escolha: A malha 3D tem alta elasticidade e se adapta ao joelho. Na dúvida entre dois tamanhos, escolha o maior para mais conforto.",
   sizes: Object.freeze([
-    Object.freeze({ id: "P", range: "S", checkout: "https://pay.kaiross.com.br/COhsyLdnViMS" }),
-    Object.freeze({ id: "M", range: "M", checkout: "https://pay.kaiross.com.br/zpYnhqzxnGom" }),
-    Object.freeze({ id: "G", range: "L", checkout: "https://pay.kaiross.com.br/RzWVLV2mYqFU" }),
-    Object.freeze({ id: "XG", range: "2XL", checkout: "https://pay.kaiross.com.br/7pQyavwDFKn9" })
+    Object.freeze({ id: "P", range: "Até 55 kg", checkout: "https://pay.kaiross.com.br/COhsyLdnViMS" }),
+    Object.freeze({ id: "M", range: "56 a 70 kg", checkout: "https://pay.kaiross.com.br/zpYnhqzxnGom" }),
+    Object.freeze({ id: "G", range: "71 a 85 kg", checkout: "https://pay.kaiross.com.br/RzWVLV2mYqFU" }),
+    Object.freeze({ id: "XG", range: "Acima de 85 kg", checkout: "https://pay.kaiross.com.br/7pQyavwDFKn9" })
   ])
 });

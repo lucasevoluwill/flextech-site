@@ -7,7 +7,7 @@ const shots=[
  ['assets/model.webp','Joelheira FlexTech 3D em uso'],
  null,
  ['assets/v6/front-back-800.webp','Vista frontal e traseira da FlexTech'],
- ['assets/v6/edge-detail-640.webp','Borda ondulada'],
+ ['assets/v6/edge-detail-640.webp','Borda ondulada de silicone'],
  ['assets/v6/flexibility-800.webp','Elasticidade da trama']
 ];
 const thumbs=all('.thumbs button'),photo=$('#mainPhoto'),film=$('#film');
@@ -50,24 +50,23 @@ function update(){
  all('.sizes button').forEach(b=>b.setAttribute('aria-pressed',size===b.textContent));
  all('.summary').forEach(el=>{el.textContent=size?'Tamanho '+size+' selecionado  ·  1 unidade':'1 unidade  ·  Selecione o tamanho';el.classList.toggle('active',!!size)});
  all('[data-buy]').forEach(b=>{
-   b.setAttribute('aria-label','Comprar agora'+(size?' · Tamanho '+size:''));
+   b.setAttribute('aria-label','Comprar agora com frete grátis'+(size?' · Tamanho '+size:''));
  });
  $('#selection').textContent=size?'1 unidade · Tam. '+size:'1 unidade';refreshTargets(); remember();
 }
 all('.sizes button').forEach(b=>b.onclick=()=>{size=b.textContent;update()});
-const porEtiqueta=value=>({S:'P',M:'M',L:'G','2XL':'XG'})[value.trim().toUpperCase()]||'';
 const kg=$('#kg'),guide=$('#guide'),result=$('#result'),apply=$('#apply');
-function resetCalc(){apply.disabled=true;suggestion='';apply.textContent='Selecionar tamanho';all('#ranges div').forEach(x=>x.classList.remove('on'));result.textContent='Digite o código para ver o tamanho da loja.'}
+function resetCalc(){apply.disabled=true;suggestion='';apply.textContent='Usar sugestão';all('#ranges div').forEach(x=>x.classList.remove('on'));result.textContent='O peso fica apenas nesta janela.'}
 function openGuide(b){origin=b;resetCalc();kg.value='';show(guide)}
 all('[data-guide]').forEach(b=>b.onclick=()=>openGuide(b));
 kg.oninput=resetCalc;
-$('#calc button').onclick=e=>{e.preventDefault();resetCalc();const codigo=porEtiqueta(kg.value);
- if(!codigo){result.textContent='Use S, M, L ou 2XL.';return}
-
- suggestion=codigo;result.textContent='Tamanho correspondente na loja — '+codigo+'.';all('#ranges div')[letters.indexOf(codigo)].classList.add('on');apply.disabled=false;apply.textContent='Selecionar tamanho '+codigo
+$('#calc button').onclick=e=>{e.preventDefault();resetCalc();const r=FLEXTECH_SIZE.recommendSize(kg.value.trim());
+ if(r.status==='invalid'){result.textContent='Digite um peso válido em kg.';return}
+ if(r.status==='gap'){result.textContent='Entre '+r.lowerId+' e '+r.upperId+'. Na dúvida, escolha o maior para mais conforto. Selecione manualmente na página.';return}
+ suggestion=r.id;result.textContent='Sugestão aproximada para esse peso — tamanho '+r.id+'.';all('#ranges div')[letters.indexOf(r.id)].classList.add('on');apply.disabled=false;apply.textContent='Selecionar tamanho '+r.id
 };
 function focusSize(){const panel=origin?.closest('.buy,#pedido')?.querySelector('.picker')||(origin?.closest('#duvidas')?$('#pedido .picker'):$('#escolha'));panel.scrollIntoView({block:'center'});panel.querySelector('[aria-pressed=true],button:first-of-type[aria-pressed=true]')?.focus({preventScroll:true})}
-apply.onclick=()=>{if(!suggestion||porEtiqueta(kg.value)!==suggestion)return;size=suggestion;guide.close();update();focusSize()};
+apply.onclick=()=>{if(!suggestion||logic.recommendSize(kg.value).id!==suggestion)return;size=suggestion;guide.close();update();focusSize()};
 $('[data-to-hero]').onclick=()=>{const p=$('#escolha');p.scrollIntoView({block:'center'});(p.querySelector('[aria-pressed=true]')||p.querySelector('.sizes button')).focus({preventScroll:true})};
 // A associação de cada tamanho é independente da ordem dos botões e dos atributos do HTML.
 const expected=Object.freeze({P:'COhsyLdnViMS',M:'zpYnhqzxnGom',G:'RzWVLV2mYqFU',XG:'7pQyavwDFKn9'});
