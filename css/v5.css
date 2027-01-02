@@ -312,4 +312,4 @@ progress::-webkit-progress-bar{background:#363b42}progress::-webkit-progress-val
  .perks{margin:11px 0;padding:10px 0;gap:5px}
  #confirmOrder{min-height:46px;margin-top:14px}
 }
-
+#review.prepared:not([open]){display:block;position:fixed;visibility:hidden;pointer-events:none;inset:0;margin:auto}

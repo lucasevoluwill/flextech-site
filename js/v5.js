@@ -54,7 +54,7 @@ const groups=all('.sizes'), options=groups.map(g=>Array.from(g.querySelectorAll(
 const captions=options.map(row=>row.map(b=>b.textContent));
 const inputs=all('.weight input'),messages=[$('#weightNote'),$('#result')];
 const defaults=messages.map(m=>m.textContent);
-const card=$('#reviewCard'),summarySize=$('#reviewSize');
+const card=$('#reviewCard'),summarySize=$('#reviewSize'),reviewTitle=$('#reviewTitle');
 let size='',pending=null,timer,lastGroup=groups[0];
 
 function destination(id){
@@ -74,6 +74,15 @@ function refreshTargets(){
     b.disabled=guard.isNavigating()||((b===apply||b===confirmOrder)&&!url);
   }
 }
+// Preparar apenas o layout oculto, uma vez, depois da escolha e fora do clique.
+let prepared=false;
+function prepareReview(){
+  if(prepared||review.open||!size)return;
+  prepared=true;
+  const prepare=()=>{if(!review.open&&size)review.classList.add('prepared')};
+  if(window.requestIdleCallback)window.requestIdleCallback(prepare,{timeout:600});
+  else setTimeout(prepare,50);
+}
 function update(){
   for(const row of options)row.forEach((b,i)=>b.setAttribute('aria-pressed',String(size===letters[i])));
   all('.summary').forEach(el=>{
@@ -83,6 +92,7 @@ function update(){
   all('[data-buy]').forEach(b=>b.setAttribute('aria-label','Comprar agora com frete grátis'+(size?' · Tamanho '+size:'')));
   $('#selection').textContent=size?'1 unidade · Tam. '+size:'1 unidade';
   summarySize.textContent=size;
+  if(size)prepareReview();
   apply.querySelector('span').textContent=size?'REVISAR COMPRA · '+size:'REVISAR COMPRA';
   refreshTargets();remember();
 }
@@ -224,7 +234,7 @@ review.onclick=e=>{
   if(e.target.closest('#revise'))return reviseOrder();
   if(e.target.closest('.close')||e.target===review&&(e.offsetX<0||e.offsetX>review.clientWidth||e.offsetY<0||e.offsetY>review.clientHeight))cancelReview();
 };
-review.addEventListener('close',()=>{if(!review.open)pending=null});
+review.addEventListener('close',()=>{if(!review.open){pending=null;review.classList.remove('prepared')}});
 function navigate(url){window.location.assign(url)}
 document.addEventListener('click',e=>{
   const b=e.target.closest(controls);
@@ -236,7 +246,7 @@ document.addEventListener('click',e=>{
     if(!checked(b))return deny(b);
     pending=Object.freeze({source:b,size,checkout:expected[size]});
     show(review);review.scrollTop=0;
-    $('#reviewTitle').focus({preventScroll:true});
+    if(document.activeElement!==reviewTitle)reviewTitle.focus({preventScroll:true});
     return;
   }
   if(!review.open||!pending||e.detail>1)return;
@@ -353,10 +363,9 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function update() {
     if (failed) return;
-    if (inView() && !video.src) {
-      video.preload = "auto";
-      video.src = video.dataset.src;
-    }
+    if (framesOnly){describe();animateFrames();return}
+    if (inView() && !video.src && !loading)loadClip();
+    if (!video.src)return;
     describe();
     if (!moving()) {
       generation++;
@@ -378,8 +387,61 @@ document.addEventListener("DOMContentLoaded", () => {
     hint.textContent = paused ? "Toque para retomar ou arraste para explorar em 360°" : "Arraste para explorar em 360°";
     update();
   }
+// A resposta HTTP pode não aceitar buscas. Carregar o MP4 uma única vez
+  // ao entrar na seção e usar uma fonte local com acesso a qualquer quadro.
+  let loading=false, alternate=false, clipURL=null, framesOnly=false, ticker=0;
+  function releaseClip(){
+    if(clipURL) URL.revokeObjectURL(clipURL);
+    clipURL=null;
+  }
+  window.addEventListener('pagehide',e=>{if(!e.persisted)releaseClip()});
+  async function loadClip(){
+    if(loading)return;
+    const src=alternate?video.dataset.original:video.dataset.src;
+    video.preload='auto';
+    if(!/^https?:$/.test(location.protocol)||src.startsWith('data:')){
+      video.src=src;return;
+    }
+    loading=true;
+    try{
+      const response=await fetch(src,{mode:'same-origin',redirect:'error'});
+      if(!response.ok)throw Error('MP4');
+      const file=await response.blob();
+      if(!file.size)throw Error('MP4');
+      releaseClip();
+      clipURL=URL.createObjectURL(file);
+      video.src=clipURL;
+    }catch{
+      if(!alternate && video.dataset.original){
+        alternate=true;loading=false;
+        return loadClip();
+      }
+      useFrames();
+    }finally{loading=false}
+    update();
+  }
+  // Último recurso para navegadores que não decodificam uma posição solicitada.
+  function animateFrames(){
+    clearTimeout(ticker);
+    if(!moving())return;
+    ticker=setTimeout(()=>{
+      if(!moving())return;
+      pending=wrap(pending+1/count);
+      paint();animateFrames();
+    },16000/count);
+  }
+  function useFrames(){
+    pending=angle();
+    framesOnly=true;
+    generation++;
+    video.pause();
+    loadAtlas();paint();update();
+  }
+
   function seek() {
-    if (!video.readyState || pending === null) return;
+    if (pending === null)return;
+    if (framesOnly){useFrames();return}
+    if (!video.readyState)return;
     // O centro de cada passo corresponde ao mesmo ângulo da folha.
     video.currentTime = wrap(pending + .5 / 184) * duration();
   }
@@ -393,15 +455,22 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   video.addEventListener("seeked", () => {
     if (video.seeking || pending === null) return;
+    const distance = Math.abs(wrap(video.currentTime / duration()) - pending);
+    if (Math.min(distance,1-distance) > 1/count) {
+      // A mídia não aplicou o salto. Manter o quadro em vez de revelar o início.
+      useFrames();
+      return;
+    }
     pending = null;
     if (!gesture) canvas.hidden = true;
     update();
   });
   video.addEventListener("playing", () => { if (!moving()) update(); });
   video.addEventListener("error", () => {
-    if (video.dataset.original && video.src !== new URL(video.dataset.original, document.baseURI).href) {
+    if (video.dataset.original && !alternate) {
       generation++;
-      video.src = video.dataset.original;
+      alternate=true;
+      loadClip();
       update();
       return;
     }
@@ -416,8 +485,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function paint() {
     frame = 0;
-    if (target === null || !ctx || !atlas?.naturalWidth) return;
-    const tile = Math.round(target * count) % count;
+    if (!ctx || !atlas?.naturalWidth || (target === null && pending === null)) return;
+    const tile = Math.round((target ?? pending) * count) % count;
     ctx.drawImage(atlas, (tile % 8) * 320, Math.floor(tile / 8) * 270,
       320, 270, 0, 0, 320, 270);
     canvas.hidden = false;
@@ -426,7 +495,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!ctx || atlas) return;
     atlas = new Image();
     atlas.decoding = "async";
-    atlas.onload = () => { if (target !== null && (gesture || pending !== null || failed) && !frame) frame = requestAnimationFrame(paint); };
+    atlas.onload = () => { if ((target !== null || pending !== null) && (gesture || pending !== null || failed) && !frame) frame = requestAnimationFrame(paint); };
     atlas.src = canvas.dataset.frames;
   }
   function start(e) {
@@ -483,6 +552,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   function refresh() {
+    if (framesOnly && inView())loadAtlas();
     if (!inView()) {
       end(null, true);
       if (!failed) atlas = null;
